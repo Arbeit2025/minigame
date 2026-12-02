@@ -1,5 +1,7 @@
 # minigame（迷你游戏集）
 
+[![CI](https://github.com/Arbeit2025/minigame/actions/workflows/ci.yml/badge.svg)](https://github.com/Arbeit2025/minigame/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/Arbeit2025/minigame)](https://github.com/Arbeit2025/minigame/releases) [![License: MIT](https://img.shields.io/github/license/Arbeit2025/minigame)](LICENSE)
+
 语言: [日本語](README.md) | [English](README.en.md) | 简体中文 | [한국어](README.ko.md)
 
 使用 Flask + SQLite 制作的迷你游戏门户。首页就是游戏列表，点击类别或游戏卡片即可游玩。点击类别可以只显示该类别的游戏。无需注册，免费游玩。

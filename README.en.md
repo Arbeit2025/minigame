@@ -1,5 +1,7 @@
 # minigame (Mini Game Collection)
 
+[![CI](https://github.com/Arbeit2025/minigame/actions/workflows/ci.yml/badge.svg)](https://github.com/Arbeit2025/minigame/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/Arbeit2025/minigame)](https://github.com/Arbeit2025/minigame/releases) [![License: MIT](https://img.shields.io/github/license/Arbeit2025/minigame)](LICENSE)
+
 Language: [日本語](README.md) | English | [简体中文](README.zh.md) | [한국어](README.ko.md)
 
 A mini game portal built with Flask + SQLite. The top page is a game index; pick a genre or a game card to play. Genre filters narrow the list to that genre. No registration, free to play.

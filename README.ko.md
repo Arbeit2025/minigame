@@ -1,5 +1,7 @@
 # minigame (미니게임 모음)
 
+[![CI](https://github.com/Arbeit2025/minigame/actions/workflows/ci.yml/badge.svg)](https://github.com/Arbeit2025/minigame/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/Arbeit2025/minigame)](https://github.com/Arbeit2025/minigame/releases) [![License: MIT](https://img.shields.io/github/license/Arbeit2025/minigame)](LICENSE)
+
 언어: [日本語](README.md) | [English](README.en.md) | [简体中文](README.zh.md) | 한국어
 
 Flask + SQLite로 만든 미니게임 포털입니다. 톱 페이지가 게임 목록이며, 장르와 게임 카드에서 각 게임으로 들어가 놀 수 있습니다. 장르를 누르면 해당 장르의 게임만 표시됩니다. 등록 불필요, 무료.
