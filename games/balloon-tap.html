@@ -1,0 +1,66 @@
+<!-- minigame-meta
+title: 風船タップ10秒
+category: アクション
+icon: 🎈
+description: 投稿ゲームの実例。10秒間で動く風船を何回タップできるかを競うゲームです。
+-->
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>風船タップ10秒</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body { font-family: sans-serif; text-align: center; padding: 16px; }
+  #field { position: relative; height: 320px; max-width: 480px; margin: 12px auto;
+           border: 2px solid #888; border-radius: 12px; overflow: hidden; }
+  #balloon { position: absolute; font-size: 48px; background: none; border: none;
+             cursor: pointer; line-height: 1; padding: 0; }
+  button.action { font-size: 18px; padding: 8px 20px; }
+</style>
+</head>
+<body>
+<h1>🎈 風船タップ10秒</h1>
+<p>10秒間で、動く風船を何回タップできるかな？</p>
+<p>スコア: <span id="score">0</span> ／ 残り: <span id="time">10</span> 秒</p>
+<div id="field"><button id="balloon" aria-label="風船">🎈</button></div>
+<button class="action" id="start">スタート</button>
+<script>
+(function () {
+  var score = 0, left = 10, timer = null, playing = false;
+  var balloon = document.getElementById('balloon');
+  var field = document.getElementById('field');
+  function move() {
+    var x = Math.random() * (field.clientWidth - 56);
+    var y = Math.random() * (field.clientHeight - 56);
+    balloon.style.left = x + 'px';
+    balloon.style.top = y + 'px';
+  }
+  balloon.addEventListener('click', function () {
+    if (!playing) return;
+    score += 1;
+    document.getElementById('score').textContent = score;
+    move();
+  });
+  document.getElementById('start').addEventListener('click', function () {
+    if (playing) return;
+    playing = true; score = 0; left = 10;
+    document.getElementById('score').textContent = '0';
+    document.getElementById('time').textContent = '10';
+    move();
+    timer = setInterval(function () {
+      left -= 1;
+      document.getElementById('time').textContent = String(left);
+      if (left <= 0) {
+        clearInterval(timer); playing = false;
+        alert('おわり！ スコアは ' + score + ' でした');
+      }
+    }, 1000);
+  });
+  move();
+})();
+</script>
+</body>
+</html>
