@@ -1,7 +1,8 @@
 # gameapp.py
-# Flask + SQLite 自作ミニゲーム集ポータル（完全1ファイル）
+# Flask + SQLite ミニゲーム集ポータル（完全1ファイル）
 # トップページがゲーム一覧ポータル、各ゲームは /games/<slug> で遊べる。
-# 収録ゲームはすべて作者の自作。新しいゲームは GAMES リストへ1件足して追加する。
+# 組み込みゲームは GAMES リストへ1件足して追加する。投稿ゲームは games/ ディレクトリの
+# 単一HTMLファイルとして置かれ、サイトの作品として収録される（CONTRIBUTING.md 参照）。
 # 起動:  python gameapp.py
 # URL:  http://127.0.0.1:5000
 
@@ -37,9 +38,9 @@ TEMPLATE = r"""
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>ルーレット抽選｜自作ミニゲーム集</title>
+  <title>ルーレット抽選｜ミニゲーム集</title>
   <meta name="description" content="重み付きで抽選できるルーレット。テーブルを作って名前と重みを登録し、抽選結果の履歴も残せます。" />
-  <meta property="og:title" content="ルーレット抽選｜自作ミニゲーム集" />
+  <meta property="og:title" content="ルーレット抽選｜ミニゲーム集" />
   <meta property="og:description" content="重み付きで抽選できるルーレット。テーブルを作って名前と重みを登録し、抽選結果の履歴も残せます。" />
   <meta property="og:type" content="website" />
 __MG_THEME_INIT__
@@ -2361,6 +2362,73 @@ GAME_HOWTO = {
 
 # プレイセット（テーマ別に数本を連続プレイする導線）
 
+# ---------------------------------------------------------------
+# 投稿ゲーム（games/ ディレクトリの単一HTMLファイル）
+# ファイル名（拡張子を除く）が slug になる。先頭が "_" のファイルは対象外
+# （テンプレート等）。各ファイル冒頭の <!-- minigame-meta ... --> に
+# title / category / icon / description を書く。カテゴリは既存の8種のみ。
+# 投稿ゲームはサイトの作品として収録される（CONTRIBUTING.md 参照）。
+COMMUNITY_GAMES_DIR = Path(__file__).parent / "games"
+COMMUNITY_CATEGORIES = {
+    "アクション", "脳トレ", "クイズ・知識", "創作",
+    "対戦", "抽選・占い", "カード・数字", "脱出・謎解き",
+}
+_META_RE = re.compile(r"<!--\s*minigame-meta\s*(.*?)-->", re.S)
+
+
+def _parse_community_meta(text: str) -> Optional[dict]:
+    m = _META_RE.search(text)
+    if not m:
+        return None
+    meta = {}
+    for line in m.group(1).splitlines():
+        if ":" in line:
+            key, value = line.split(":", 1)
+            meta[key.strip()] = value.strip()
+    return meta
+
+
+def _load_community_games() -> List[dict]:
+    games: List[dict] = []
+    if not COMMUNITY_GAMES_DIR.is_dir():
+        return games
+    builtin_slugs = {g["slug"] for g in GAMES}
+    seen_endpoints = set()
+    for path in sorted(COMMUNITY_GAMES_DIR.glob("*.html")):
+        slug = path.stem
+        if slug.startswith("_") or slug in builtin_slugs:
+            continue
+        endpoint = "community_" + slug.replace("-", "_")
+        if endpoint in seen_endpoints:
+            continue
+        meta = _parse_community_meta(
+            path.read_text(encoding="utf-8", errors="replace"))
+        if not meta or not meta.get("title"):
+            continue
+        if meta.get("category") not in COMMUNITY_CATEGORIES:
+            continue
+        seen_endpoints.add(endpoint)
+        games.append({
+            "slug": slug,
+            "title": meta["title"],
+            "category": meta["category"],
+            "icon": meta.get("icon", "🎮"),
+            "description": meta.get("description", ""),
+            "endpoint": endpoint,
+        })
+
+        def _serve(path=path):
+            return Response(
+                path.read_text(encoding="utf-8"), mimetype="text/html")
+
+        app.add_url_rule(f"/games/{slug}", endpoint=endpoint,
+                         view_func=_serve, methods=["GET"])
+    return games
+
+
+COMMUNITY_GAMES = _load_community_games()
+ALL_GAMES = GAMES + COMMUNITY_GAMES
+
 # /score エンドポイントへ fetch でスコアを送る JS ゲーム（55本）
 JS_SCORE_GAMES = {
     "reaction", "stopwatch", "typing", "sort", "shoefly", "dodge", "snowball",
@@ -2432,9 +2500,9 @@ PORTAL_TEMPLATE = r"""
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>自作ミニゲーム集｜ブラウザで遊べる無料ゲーム</title>
+  <title>ミニゲーム集｜ブラウザで遊べる無料ゲーム</title>
   <meta name="description" content="全部、作者が自分で作ったミニゲームだけを集めたポータルサイト。登録不要・無料でブラウザからそのまま遊べます。" />
-  <meta property="og:title" content="自作ミニゲーム集｜ブラウザで遊べる無料ゲーム" />
+  <meta property="og:title" content="ミニゲーム集｜ブラウザで遊べる無料ゲーム" />
   <meta property="og:description" content="全部、作者が自分で作ったミニゲームだけを集めたポータルサイト。登録不要・無料でブラウザからそのまま遊べます。" />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="{{ abs_url }}" />
@@ -2517,7 +2585,7 @@ PORTAL_TEMPLATE = r"""
 <body id="top">
 <div class="wrap">
   <div class="headrow">
-    <h1>🎮 自作ミニゲーム集</h1>
+    <h1>🎮 ミニゲーム集</h1>
     <button type="button" id="mg-theme-btn" class="mg-theme-btn">🌗 自動</button>
     <details class="mg-settings">
       <summary>⚙ 設定（音・動き）</summary>
@@ -2546,7 +2614,7 @@ PORTAL_TEMPLATE = r"""
   });
 })();
 </script>
-  <p class="lead">ここにあるのは、全部わたし（作者）が自分で作ったゲームだけです。登録不要・無料で、ブラウザからそのまま遊べます。少しずつ増やしていく予定です。</p>
+  <p class="lead">ここにあるのは、このサイトのゲームだけです。みんなからの投稿ゲームも、サイトの作品として収録しています。登録不要・無料で、ブラウザからそのまま遊べます。少しずつ増やしていく予定です。</p>
 
   <section class="pickup" aria-label="今日の1本">
     <h2>🌟 今日の1本</h2>
@@ -2659,7 +2727,7 @@ PORTAL_TEMPLATE = r"""
     </p>
     <p>
       <button type="button" class="tool" id="mgCopyUrl">🔗 URLをコピー</button>
-      <a href="https://twitter.com/intent/tweet?text={{ '自作ミニゲーム集｜ブラウザで遊べる無料ゲーム（全' ~ games|length ~ '本）'|urlencode }}&url={{ abs_url|urlencode }}" target="_blank" rel="noopener">Xでシェア</a>
+      <a href="https://twitter.com/intent/tweet?text={{ 'ミニゲーム集｜ブラウザで遊べる無料ゲーム（全' ~ games|length ~ '本）'|urlencode }}&url={{ abs_url|urlencode }}" target="_blank" rel="noopener">Xでシェア</a>
     </p>
     <p>ルーレット抽選で作ったテーブルや抽選結果はサーバーに保存されますが、サービスの再起動・再デプロイで消えることがあります。大事な抽選の結果はメモしておいてください。</p>
   </footer>
@@ -3129,10 +3197,10 @@ def index():
     if legacy_table_id:
         return redirect(url_for("roulette", table_id=legacy_table_id))
     categories = {}
-    for game in GAMES:
+    for game in ALL_GAMES:
         categories[game["category"]] = categories.get(game["category"], 0) + 1
     enriched = []
-    for game in GAMES:
+    for game in ALL_GAMES:
         item = dict(game)
         minutes, level = GAME_META.get(game["slug"], (3, 2))
         item["minutes"] = minutes
@@ -4065,7 +4133,7 @@ def _mg_next_html(game: Optional[dict]) -> str:
 def _mg_footer_html() -> str:
     return f"""
 <footer class="mg-footer muted">
-  <p><a href="{url_for('index')}">← ゲーム一覧（トップ）へ戻る</a>／全 {len(GAMES)} 本の自作ミニゲーム集です。</p>
+  <p><a href="{url_for('index')}">← ゲーム一覧（トップ）へ戻る</a>／全 {len(ALL_GAMES)} 本のミニゲーム集です。</p>
   <p>記録はブラウザとサーバーに保存されますが、サービスの再起動・再デプロイでサーバー側の記録が消えることがあります。大事な結果はメモしておいてください。</p>
 </footer>"""
 
@@ -4087,11 +4155,11 @@ def game_page(title: str, body: str) -> str:
         "<!doctype html>\n<html lang=\"ja\">\n<head>\n",
         "  <meta charset=\"utf-8\" />\n",
         "  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n",
-        f"  <title>{title}｜自作ミニゲーム集</title>\n",
+        f"  <title>{title}｜ミニゲーム集</title>\n",
     ]
     if game:
         parts.append(
-            f'  <meta property="og:title" content="{html.escape(title, quote=True)}｜自作ミニゲーム集" />\n'
+            f'  <meta property="og:title" content="{html.escape(title, quote=True)}｜ミニゲーム集" />\n'
             f'  <meta property="og:description" content="{html.escape(game["description"], quote=True)}" />\n'
             '  <meta property="og:type" content="website" />\n'
         )

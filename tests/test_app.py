@@ -54,7 +54,7 @@ class MinigameTest(unittest.TestCase):
         res = self.client.get("/")
         self.assertEqual(res.status_code, 200)
         body = res.get_data(as_text=True)
-        self.assertIn("自作ミニゲーム集", body)
+        self.assertIn("ミニゲーム集", body)
         self.assertIn("ルーレット抽選", body)
         self.assertIn("/games/roulette", body)
 
