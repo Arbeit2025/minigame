@@ -106,7 +106,7 @@ class NewGamesTest(MinigameTest):
                       "ストループ", "神経衰弱", "モンティホール", "クイズ",
                       "どっちが多い？", "数字並べ替え"):
             self.assertIn(title, body)
-        self.assertIn("227 本", body)
+        self.assertIn(f"{len(self.mod.ALL_GAMES)} 本", body)
 
     def test_omikuji_draw(self):
         res = self.client.get("/games/omikuji")
@@ -417,7 +417,7 @@ class NewFourGamesTest(MinigameTest):
         for title in ("世界地理クイズ", "ココアの部屋からの脱出",
                       "理科室からの脱出", "喫茶店の倉庫からの脱出"):
             self.assertIn(title, body)
-        self.assertIn("227 本", body)
+        self.assertIn(f"{len(self.mod.ALL_GAMES)} 本", body)
         self.assertEqual(len(self.mod.GAMES), 227)
 
     def test_geoquiz_bank_and_items(self):
@@ -541,7 +541,7 @@ class FiveMoreGamesTest(MinigameTest):
         for title in ("あいことば推理", "くつ飛ばし", "つりぼり図鑑",
                       "かわしサバイバー", "ゆき玉転がし"):
             self.assertIn(title, body)
-        self.assertIn("227 本", body)
+        self.assertIn(f"{len(self.mod.ALL_GAMES)} 本", body)
         self.assertEqual(len(self.mod.GAMES), 227)
 
     # ---- hitblow ----
@@ -679,7 +679,7 @@ class ZhGachaTest(MinigameTest):
         body = self.client.get("/").get_data(as_text=True)
         self.assertIn("/games/zhgacha", body)
         self.assertIn("中国語単語ガチャ", body)
-        self.assertIn("227 本", body)
+        self.assertIn(f"{len(self.mod.ALL_GAMES)} 本", body)
         self.assertEqual(len(self.mod.GAMES), 227)
         self.assertEqual(len(self.mod.ZH_WORDS), 110)
 
@@ -738,7 +738,7 @@ class EnGachaTest(MinigameTest):
         body = self.client.get("/").get_data(as_text=True)
         self.assertIn("/games/engacha", body)
         self.assertIn("英単語ガチャ", body)
-        self.assertIn("227 本", body)
+        self.assertIn(f"{len(self.mod.ALL_GAMES)} 本", body)
         self.assertEqual(len(self.mod.GAMES), 227)
         self.assertEqual(len(self.mod.EN_WORDS), 110)
 
@@ -892,7 +892,7 @@ class ShindanGamesTest(MinigameTest):
             self.assertIn(f"/games/{slug}", body)
         for title in ("三人娘タイプ診断", "今日のおやつ診断", "べんきょうタイプ診断"):
             self.assertIn(title, body)
-        self.assertIn("227 本", body)
+        self.assertIn(f"{len(self.mod.ALL_GAMES)} 本", body)
         self.assertEqual(len(self.mod.GAMES), 227)
 
     # ---- 三人娘タイプ診断 ----
@@ -1014,7 +1014,7 @@ class DotboardTest(MinigameTest):
         body = self.client.get("/").get_data(as_text=True)
         self.assertIn("/games/dotboard", body)
         self.assertIn("ドット絵ボード", body)
-        self.assertIn("227 本", body)
+        self.assertIn(f"{len(self.mod.ALL_GAMES)} 本", body)
         self.assertEqual(len(self.mod.GAMES), 227)
 
     def test_dotboard_page_ok(self):
@@ -1086,7 +1086,7 @@ class NewFiveGamesTest(MinigameTest):
         for title in ("スライドパズル", "1→25タッチ", "まるばつ対戦",
                       "しりとり対戦", "風船わり"):
             self.assertIn(title, body)
-        self.assertIn("227 本", body)
+        self.assertIn(f"{len(self.mod.ALL_GAMES)} 本", body)
         self.assertEqual(len(self.mod.GAMES), 227)
 
     # ---- slidepuzzle ----
@@ -1351,10 +1351,10 @@ class GenreFilterTest(MinigameTest):
     def test_cards_carry_category_for_filtering(self):
         body = self.client.get("/").get_data(as_text=True)
         # 全カードに data-category が付いている
-        self.assertEqual(body.count('data-category="'), len(self.mod.GAMES))
-        # ジャンルごとの件数が GAMES の実数と一致する
-        for name in {g["category"] for g in self.mod.GAMES}:
-            expected = sum(1 for g in self.mod.GAMES if g["category"] == name)
+        self.assertEqual(body.count('data-category="'), len(self.mod.ALL_GAMES))
+        # ジャンルごとの件数が ALL_GAMES の実数と一致する
+        for name in {g["category"] for g in self.mod.ALL_GAMES}:
+            expected = sum(1 for g in self.mod.ALL_GAMES if g["category"] == name)
             self.assertEqual(body.count(f'data-category="{name}"'), expected)
 
     def test_filter_script_and_status_present(self):
@@ -1378,7 +1378,7 @@ class SnsNov02GamesTest(MinigameTest):
         for slug in self.NEW_SLUGS:
             self.assertIn(f"/games/{slug}", body)
         self.assertEqual(len(self.mod.GAMES), 227)
-        self.assertIn("227 本", body)
+        self.assertIn(f"{len(self.mod.ALL_GAMES)} 本", body)
 
     def test_new_games_categories(self):
         cats = {g["slug"]: g["category"] for g in self.mod.GAMES}
@@ -1739,7 +1739,7 @@ class SnsNov03GamesTest(MinigameTest):
         for slug in self.NEW_SLUGS:
             self.assertIn(f"/games/{slug}", body)
         self.assertEqual(len(self.mod.GAMES), 227)
-        self.assertIn("227 本", body)
+        self.assertIn(f"{len(self.mod.ALL_GAMES)} 本", body)
 
     def test_new_games_categories(self):
         cats = {g["slug"]: g["category"] for g in self.mod.GAMES}
@@ -2032,7 +2032,7 @@ class SnsNov04GamesTest(MinigameTest):
         for slug in self.NEW_SLUGS:
             self.assertIn(f"/games/{slug}", body)
         self.assertEqual(len(self.mod.GAMES), 227)
-        self.assertIn("227 本", body)
+        self.assertIn(f"{len(self.mod.ALL_GAMES)} 本", body)
 
     def test_new_games_categories(self):
         cats = {g["slug"]: g["category"] for g in self.mod.GAMES}
@@ -2368,7 +2368,7 @@ class SnsNov05GamesTest(MinigameTest):
         for slug in self.NEW_SLUGS:
             self.assertIn(f"/games/{slug}", body)
         self.assertEqual(len(self.mod.GAMES), 227)
-        self.assertIn("227 本", body)
+        self.assertIn(f"{len(self.mod.ALL_GAMES)} 本", body)
 
     def test_new_games_categories(self):
         cats = {g["slug"]: g["category"] for g in self.mod.GAMES}
@@ -2603,14 +2603,14 @@ class PortalImprovementsTest(MinigameTest):
             'property="og:title"', "ジャンル一覧", "mg_settings",
         ):
             self.assertIn(marker, body)
-        self.assertEqual(body.count('class="fav-btn"'), 227)
-        self.assertEqual(body.count('class="new-badge"'), 227)
+        self.assertEqual(body.count('class="fav-btn"'), len(self.mod.ALL_GAMES))
+        self.assertEqual(body.count('class="new-badge"'), len(self.mod.ALL_GAMES))
         self.assertIn("⏱ 約", body)
         self.assertIn("難易度：", body)
 
     def test_portal_pickup_keeps_category_count(self):
         body = self.get("/")
-        self.assertEqual(body.count('data-category="'), len(self.mod.GAMES))
+        self.assertEqual(body.count('data-category="'), len(self.mod.ALL_GAMES))
 
     def test_random_redirects_to_a_game(self):
         res = self.client.get("/random")
@@ -2860,7 +2860,7 @@ class EscapeRushTest(MinigameTest):
         self.assertEqual(sum(1 for c in cats.values() if c == "脱出・謎解き"), 12)
         body = self.client.get("/").get_data(as_text=True)
         self.assertIn("/games/escape-rush", body)
-        self.assertIn("227 本", body)
+        self.assertIn(f"{len(self.mod.ALL_GAMES)} 本", body)
 
     def test_escape_rush_page_parts(self):
         body = self.client.get("/games/escape-rush").get_data(as_text=True)
@@ -2967,7 +2967,7 @@ class SnsNov06GamesTest(MinigameTest):
             "脱出・謎解き": 12, "創作": 15,
         })
         body = self.client.get("/").get_data(as_text=True)
-        self.assertIn("227 本", body)
+        self.assertIn(f"{len(self.mod.ALL_GAMES)} 本", body)
         for slug in expected:
             self.assertIn(f"/games/{slug}", body)
 
@@ -3205,7 +3205,7 @@ class SnsNov07GamesTest(MinigameTest):
             "脱出・謎解き": 12, "創作": 15,
         })
         body = self.client.get("/").get_data(as_text=True)
-        self.assertIn("227 本", body)
+        self.assertIn(f"{len(self.mod.ALL_GAMES)} 本", body)
         for slug in expected:
             self.assertIn(f"/games/{slug}", body)
 
@@ -3301,7 +3301,7 @@ class SnsNov08GamesTest(MinigameTest):
             "脱出・謎解き": 12, "創作": 15,
         })
         body = self.client.get("/").get_data(as_text=True)
-        self.assertIn("227 本", body)
+        self.assertIn(f"{len(self.mod.ALL_GAMES)} 本", body)
         for slug in expected:
             self.assertIn(f"/games/{slug}", body)
 
@@ -3366,7 +3366,7 @@ class SnsNov09GamesTest(MinigameTest):
     def test_nov09_registration_totals(self):
         self.assertEqual(len(self.mod.GAMES), 227)
         res = self.client.get("/")
-        self.assertIn("227 本", res.get_data(as_text=True))
+        self.assertIn(f"{len(self.mod.ALL_GAMES)} 本", res.get_data(as_text=True))
 
 
 
@@ -3447,7 +3447,7 @@ class SnsNov10GamesTest(MinigameTest):
             "脱出・謎解き": 12, "創作": 15,
         })
         body = self.client.get("/").get_data(as_text=True)
-        self.assertIn("227 本", body)
+        self.assertIn(f"{len(self.mod.ALL_GAMES)} 本", body)
         for slug in expected:
             self.assertIn(f"/games/{slug}", body)
 
