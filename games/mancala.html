@@ -1,0 +1,383 @@
+<!-- minigame-meta
+title: マンカラ
+category: 対戦
+icon: 🫘
+description: 種をまいてストアに集める古代のボードゲーム「マンカラ（カラハ）」。CPU対戦と2人対戦ができます。
+-->
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>マンカラ（カラハ）</title>
+<style>
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body { font-family: sans-serif; text-align: center; padding: 16px;
+       background: #fdf6ec; color: #2b2118; }
+h1 { font-size: 1.6rem; margin: 8px 0 4px; }
+.controls { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center;
+            align-items: center; margin: 10px auto; max-width: 640px; }
+.controls select, .controls button { font-size: 1rem; padding: 8px 12px;
+  border-radius: 8px; border: 1px solid #a9825a; background: #fff; cursor: pointer; }
+#status { min-height: 1.5em; font-weight: bold; margin: 8px auto; max-width: 640px; }
+#board { max-width: 640px; margin: 0 auto; background: #c89b6d;
+         border-radius: 16px; padding: 12px; }
+.row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+.midrow { display: grid; grid-template-columns: 1fr 2fr 1fr; gap: 8px;
+          align-items: stretch; margin: 8px 0; }
+.pit, .store { border-radius: 12px; border: 2px solid #8a613c; background: #e8c491;
+  min-height: 74px; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 2px; padding: 4px; width: 100%; }
+.pit { cursor: pointer; }
+.pit:disabled { cursor: default; opacity: .85; }
+.pit.own:not(:disabled) { background: #ffe1a8; border-color: #b3541e; }
+.store { background: #d9a05b; }
+.hl { outline: 4px solid #e23b3b; outline-offset: -2px; }
+.seeds { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px;
+         max-width: 90%; min-height: 12px; }
+.seed { width: 11px; height: 11px; border-radius: 50%;
+        background: radial-gradient(circle at 35% 35%, #fff2c9, #d98e2b 70%); display: inline-block; }
+.seed-none { color: #8a613c; font-size: .8rem; }
+.count { font-weight: bold; font-size: 1.05rem; }
+.store-label { font-size: .78rem; font-weight: bold; }
+.turnbox { display: flex; align-items: center; justify-content: center;
+           font-weight: bold; font-size: 1.05rem; color: #5b3a1a; }
+.rules { max-width: 640px; margin: 14px auto; text-align: left; font-size: .92rem;
+         line-height: 1.6; }
+@media (max-width: 520px) {
+  .pit, .store { min-height: 62px; }
+  .seed { width: 8px; height: 8px; }
+  h1 { font-size: 1.3rem; }
+}
+@media (prefers-color-scheme: dark) {
+  body { background: #241b12; color: #f3e6d3; }
+  .controls select, .controls button { background: #3a2c1c; color: #f3e6d3; }
+  .turnbox { color: #5b3a1a; }
+}
+
+</style>
+</head>
+<body>
+<h1>マンカラ（カラハ）</h1>
+<p>種をまいて、自分のストアにたくさん集めた方の勝ちです。</p>
+<div class="controls">
+  <label>モード
+    <select id="mode">
+      <option value="cpu">CPU対戦</option>
+      <option value="2p">2人対戦</option>
+    </select>
+  </label>
+  <label>CPUの強さ
+    <select id="level">
+      <option value="weak">弱い</option>
+      <option value="normal" selected>普通</option>
+      <option value="strong">強い</option>
+    </select>
+  </label>
+  <button id="reset" type="button">リセット</button>
+  <button id="swap" type="button">先手を交代して開始</button>
+</div>
+<p id="status"></p>
+<div id="board"></div>
+<div class="rules">
+  <h2>ルール</h2>
+  <ul>
+    <li>自分のピットを1つ選ぶと、その種をすべて取り、反時計回りに1個ずつまいていきます（相手のストアは飛ばします）。</li>
+    <li>最後の種が自分のストアに入ると、もう1手打てます。</li>
+    <li>最後の種が自分の空のピットに入り、向かい側のピットに種があれば、その種と自分の種の両方を自分のストアに獲得します。</li>
+    <li>どちらかの側のピットがすべて空になったら終了です。残った種は、その側の持ち主のストアに入ります。</li>
+    <li>ストアの種が多い方の勝ちです。</li>
+  </ul>
+</div>
+<script>
+'use strict';
+/*
+ * Mancala (Kalah) pure logic. Board layout (array of 14):
+ *   indices 0-5 : player 0 pits
+ *   index  6    : player 0 store
+ *   indices 7-12: player 1 pits
+ *   index  13   : player 1 store
+ * Sowing proceeds with increasing index (mod 14), skipping the opponent's store.
+ * Works in browser (window.Mancala) and Node (module.exports) for tests.
+ */
+(function (global) {
+  function initialBoard() {
+    return [4, 4, 4, 4, 4, 4, 0, 4, 4, 4, 4, 4, 4, 0];
+  }
+  function pitStart(player) { return player === 0 ? 0 : 7; }
+  function storeIndex(player) { return player === 0 ? 6 : 13; }
+  function legalMoves(board, player) {
+    var start = pitStart(player), moves = [];
+    for (var i = 0; i < 6; i++) if (board[start + i] > 0) moves.push(start + i);
+    return moves;
+  }
+  function sideSum(board, player) {
+    var start = pitStart(player), s = 0;
+    for (var i = 0; i < 6; i++) s += board[start + i];
+    return s;
+  }
+  function isOwnPit(player, idx) {
+    var start = pitStart(player);
+    return idx >= start && idx < start + 6;
+  }
+  // Apply a move. pit must be an absolute index of a non-empty pit of `player`.
+  // Returns {board, nextPlayer, extraTurn, captured, lastIndex, gameOver, winner}
+  // winner: 0 | 1 | 'draw' | null (null while the game continues)
+  function applyMove(board, player, pit) {
+    if (!isOwnPit(player, pit)) throw new Error('not own pit: ' + pit);
+    if (board[pit] <= 0) throw new Error('empty pit: ' + pit);
+    var b = board.slice();
+    var oppStore = storeIndex(1 - player);
+    var seeds = b[pit];
+    b[pit] = 0;
+    var idx = pit;
+    while (seeds > 0) {
+      idx = (idx + 1) % 14;
+      if (idx === oppStore) continue;
+      b[idx] += 1;
+      seeds -= 1;
+    }
+    var captured = 0;
+    var myStore = storeIndex(player);
+    // Capture: last seed landed in an own empty pit (now exactly 1) and the
+    // opposite pit holds seeds -> both go to the player's store.
+    if (isOwnPit(player, idx) && b[idx] === 1) {
+      var opp = 12 - idx;
+      if (b[opp] > 0) {
+        captured = b[opp] + 1;
+        b[myStore] += captured;
+        b[idx] = 0;
+        b[opp] = 0;
+      }
+    }
+    var extraTurn = idx === myStore;
+    var gameOver = false, winner = null;
+    if (sideSum(b, 0) === 0 || sideSum(b, 1) === 0) {
+      // Game end: remaining seeds on each side go to that side's owner store
+      // (i.e. the seeds left on the non-empty side go to the opponent of the
+      // player whose side became empty).
+      for (var p = 0; p < 2; p++) {
+        var st = pitStart(p);
+        for (var i = 0; i < 6; i++) { b[storeIndex(p)] += b[st + i]; b[st + i] = 0; }
+      }
+      gameOver = true;
+      if (b[6] > b[13]) winner = 0;
+      else if (b[13] > b[6]) winner = 1;
+      else winner = 'draw';
+    }
+    return {
+      board: b,
+      nextPlayer: gameOver ? player : (extraTurn ? player : 1 - player),
+      extraTurn: extraTurn,
+      captured: captured,
+      lastIndex: idx,
+      gameOver: gameOver,
+      winner: winner
+    };
+  }
+  function evaluate(board, player) {
+    var opp = 1 - player;
+    var score = (board[storeIndex(player)] - board[storeIndex(opp)]) * 10;
+    score += (sideSum(board, player) - sideSum(board, opp));
+    // Seeds close to the own store are slightly more valuable.
+    var start = pitStart(player);
+    for (var i = 0; i < 6; i++) score += board[start + i] * (i / 10);
+    return score;
+  }
+  function minimax(board, player, rootPlayer, depth, alpha, beta) {
+    // Terminal check without mutating: a side is empty.
+    if (sideSum(board, 0) === 0 || sideSum(board, 1) === 0 || depth === 0) {
+      var b = board.slice();
+      if (sideSum(b, 0) === 0 || sideSum(b, 1) === 0) {
+        for (var p = 0; p < 2; p++) {
+          var st = pitStart(p);
+          for (var i = 0; i < 6; i++) { b[storeIndex(p)] += b[st + i]; b[st + i] = 0; }
+        }
+      }
+      return evaluate(b, rootPlayer);
+    }
+    var moves = legalMoves(board, player);
+    var i, r, v;
+    if (player === rootPlayer) {
+      v = -Infinity;
+      for (i = 0; i < moves.length; i++) {
+        r = applyMove(board, player, moves[i]);
+        v = Math.max(v, minimax(r.board, r.nextPlayer, rootPlayer, depth - 1, alpha, beta));
+        alpha = Math.max(alpha, v);
+        if (beta <= alpha) break;
+      }
+      return v;
+    }
+    v = Infinity;
+    for (i = 0; i < moves.length; i++) {
+      r = applyMove(board, player, moves[i]);
+      v = Math.min(v, minimax(r.board, r.nextPlayer, rootPlayer, depth - 1, alpha, beta));
+      beta = Math.min(beta, v);
+      if (beta <= alpha) break;
+    }
+    return v;
+  }
+  // CPU move choice. level: 'weak' | 'normal' | 'strong'
+  function chooseCpuMove(board, player, level, rng) {
+    var moves = legalMoves(board, player);
+    if (!moves.length) return null;
+    var rand = rng || Math.random;
+    if (level === 'weak') {
+      return moves[Math.floor(rand() * moves.length)];
+    }
+    if (level === 'normal') {
+      var best = null, bestScore = -Infinity;
+      for (var i = 0; i < moves.length; i++) {
+        var r = applyMove(board, player, moves[i]);
+        var s = evaluate(r.board, player) + (r.extraTurn ? 5 : 0) + r.captured;
+        if (s > bestScore) { bestScore = s; best = moves[i]; }
+      }
+      return best;
+    }
+    // strong: alpha-beta search
+    var bestMove = null, bestVal = -Infinity;
+    for (var j = 0; j < moves.length; j++) {
+      var rr = applyMove(board, player, moves[j]);
+      var val = minimax(rr.board, rr.nextPlayer, player, 7, -Infinity, Infinity);
+      if (val > bestVal) { bestVal = val; bestMove = moves[j]; }
+    }
+    return bestMove;
+  }
+  var api = {
+    initialBoard: initialBoard, pitStart: pitStart, storeIndex: storeIndex,
+    legalMoves: legalMoves, sideSum: sideSum, applyMove: applyMove,
+    evaluate: evaluate, chooseCpuMove: chooseCpuMove
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  global.Mancala = api;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+(function () {
+  var board, current, firstPlayer = 0, busy = false, over = false;
+  var modeEl = document.getElementById('mode');
+  var levelEl = document.getElementById('level');
+  var statusEl = document.getElementById('status');
+  var boardEl = document.getElementById('board');
+
+  function isCpuTurn() {
+    return modeEl.value === 'cpu' && current === 1 && !over;
+  }
+  function playerName(p) {
+    if (modeEl.value === 'cpu') return p === 0 ? 'あなた' : 'CPU';
+    return p === 0 ? 'プレイヤー1' : 'プレイヤー2';
+  }
+  function seedsHtml(n) {
+    var s = '';
+    for (var i = 0; i < n; i++) s += '<span class="seed"></span>';
+    return s || '<span class="seed-none">0</span>';
+  }
+  function pitButton(idx, owner) {
+    var btn = document.createElement('button');
+    btn.className = 'pit' + (owner === 0 ? ' own' : ' opp');
+    btn.id = 'cell-' + idx;
+    btn.innerHTML = '<span class="seeds">' + seedsHtml(board[idx]) + '</span>' +
+      '<span class="count">' + board[idx] + '</span>';
+    btn.disabled = busy || over || current !== owner || board[idx] === 0 ||
+      (modeEl.value === 'cpu' && owner === 1);
+    btn.setAttribute('aria-label', playerName(owner) + 'のピット ' + board[idx] + '個');
+    btn.addEventListener('click', function () { play(idx); });
+    return btn;
+  }
+  function storeCell(idx, owner) {
+    var d = document.createElement('div');
+    d.className = 'store';
+    d.id = 'cell-' + idx;
+    d.innerHTML = '<span class="store-label">' + playerName(owner) + ' ストア</span>' +
+      '<span class="seeds">' + seedsHtml(board[idx]) + '</span>' +
+      '<span class="count">' + board[idx] + '</span>';
+    return d;
+  }
+  function render() {
+    boardEl.innerHTML = '';
+    var top = document.createElement('div'); top.className = 'row';
+    var i;
+    for (i = 12; i >= 7; i--) top.appendChild(pitButton(i, 1));
+    var mid = document.createElement('div'); mid.className = 'midrow';
+    mid.appendChild(storeCell(13, 1));
+    var turn = document.createElement('div'); turn.className = 'turnbox';
+    turn.textContent = over ? '対局終了' : playerName(current) + 'の番';
+    mid.appendChild(turn);
+    mid.appendChild(storeCell(6, 0));
+    var bottom = document.createElement('div'); bottom.className = 'row';
+    for (i = 0; i < 6; i++) bottom.appendChild(pitButton(i, 0));
+    boardEl.appendChild(top); boardEl.appendChild(mid); boardEl.appendChild(bottom);
+  }
+  function setStatus(msg) { statusEl.textContent = msg; }
+  function sowPath(player, pit) {
+    var path = [], seeds = board[pit], idx = pit, oppStore = Mancala.storeIndex(1 - player);
+    while (seeds > 0) {
+      idx = (idx + 1) % 14;
+      if (idx === oppStore) continue;
+      path.push(idx); seeds -= 1;
+    }
+    return path;
+  }
+  function play(pit) {
+    if (busy || over) return;
+    var player = current;
+    var result = Mancala.applyMove(board, player, pit);
+    var path = sowPath(player, pit);
+    busy = true; render();
+    var step = 0;
+    function highlightNext() {
+      var prev = document.querySelector('.pit.hl, .store.hl');
+      if (prev) prev.classList.remove('hl');
+      if (step < path.length) {
+        var cell = document.getElementById('cell-' + path[step]);
+        if (cell) cell.classList.add('hl');
+        step += 1;
+        setTimeout(highlightNext, 170);
+        return;
+      }
+      board = result.board; current = result.nextPlayer; over = result.gameOver;
+      busy = false; render();
+      if (result.gameOver) {
+        if (result.winner === 'draw') setStatus('引き分けです。ストアは ' + board[6] + ' 対 ' + board[13] + '。');
+        else setStatus(playerName(result.winner) + 'の勝ちです。ストアは ' + board[6] + ' 対 ' + board[13] + '。');
+      } else if (result.captured > 0) {
+        setStatus(playerName(player) + 'が ' + result.captured + '個を獲得しました。次は' + playerName(current) + 'の番です。');
+      } else if (result.extraTurn) {
+        setStatus(playerName(player) + 'はストアに入ったので、もう1手打てます。');
+      } else {
+        setStatus(playerName(current) + 'の番です。');
+      }
+      maybeCpu();
+    }
+    highlightNext();
+  }
+  function maybeCpu() {
+    if (isCpuTurn()) {
+      busy = true; render();
+      setTimeout(function () {
+        busy = false;
+        var pit = Mancala.chooseCpuMove(board, 1, levelEl.value);
+        if (pit !== null) play(pit);
+      }, 450);
+    }
+  }
+  function reset(swap) {
+    if (swap) firstPlayer = 1 - firstPlayer;
+    board = Mancala.initialBoard();
+    current = firstPlayer; over = false; busy = false;
+    render();
+    setStatus(playerName(current) + 'の先手で開始します。自分のピットを選んでください。');
+    maybeCpu();
+  }
+  document.getElementById('reset').addEventListener('click', function () { reset(false); });
+  document.getElementById('swap').addEventListener('click', function () { reset(true); });
+  modeEl.addEventListener('change', function () { reset(false); });
+  levelEl.addEventListener('change', function () { reset(false); });
+  reset(false);
+})();
+
+</script>
+</body>
+</html>
