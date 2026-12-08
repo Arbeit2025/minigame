@@ -1,0 +1,427 @@
+<!-- minigame-meta
+title: どうぶつしょうぎ
+category: 対戦
+icon: 🦁
+description: 3×4の小さな盤で遊ぶ、ライオン・キリン・ゾウ・ヒヨコの対戦しょうぎ。相手のライオンを取るか、自分のライオンでトライを決めれば勝ちです。
+-->
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>どうぶつしょうぎ</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body { font-family: sans-serif; text-align: center; padding: 12px;
+         background: #fdf6e3; color: #333; }
+  h1 { font-size: 24px; margin: 8px 0 4px; }
+  #status { font-size: 17px; font-weight: bold; min-height: 24px; margin: 6px 0; }
+  .hand { max-width: 336px; margin: 6px auto; padding: 6px;
+          background: #fff8; border: 2px solid #c9a86a; border-radius: 10px; }
+  .hand .label { font-size: 13px; color: #666; display: block; margin-bottom: 4px; }
+  .hand .pieces { min-height: 44px; }
+  .hand button { font-size: 26px; background: #fff; border: 2px solid #c9a86a;
+                 border-radius: 8px; margin: 2px; padding: 2px 6px; cursor: pointer; }
+  .hand button.sel { background: #ffe082; border-color: #f9a825; }
+  .hand button:disabled { opacity: .45; cursor: default; }
+  .hand .none { font-size: 13px; color: #999; }
+  #board { display: grid; grid-template-columns: repeat(3, 1fr);
+           width: min(92vw, 336px); margin: 8px auto; gap: 4px; }
+  .cell { position: relative; aspect-ratio: 1; border: 2px solid #a9823f;
+          border-radius: 10px; background: #f7e3ae; cursor: pointer; padding: 0; }
+  .cell.zone { background: #f3d489; }
+  .cell.sel { background: #ffe082; border-color: #f9a825; }
+  .cell.target::after { content: ""; position: absolute; inset: 0; margin: auto;
+          width: 34%; height: 34%; border-radius: 50%; background: #e5737355;
+          border: 3px solid #e57373; }
+  .cell.lastmove { box-shadow: inset 0 0 0 3px #64b5f6; }
+  .piece { display: flex; flex-direction: column; align-items: center;
+           justify-content: center; width: 100%; height: 100%; line-height: 1.05; }
+  .piece .emoji { font-size: min(11vw, 40px); }
+  .piece .name { font-size: 11px; font-weight: bold; }
+  .piece.opp .inner { transform: rotate(180deg); display: flex; flex-direction: column;
+           align-items: center; }
+  button.action { font-size: 17px; padding: 8px 22px; margin: 8px 4px; cursor: pointer;
+           background: #ffb74d; border: 2px solid #f57c00; border-radius: 10px; font-weight: bold; }
+  #rules { max-width: 480px; margin: 14px auto; text-align: left; font-size: 14px;
+           background: #fff; border: 2px solid #c9a86a; border-radius: 10px; padding: 10px 14px; }
+  #rules h2 { font-size: 16px; margin: 4px 0; }
+  #rules ul { margin: 6px 0; padding-left: 20px; }
+  @media (prefers-color-scheme: dark) {
+    body { background: #263238; color: #eceff1; }
+    #rules, .hand { background: #37474f; color: #eceff1; }
+    .hand .label, .hand .none { color: #b0bec5; }
+  }
+</style>
+</head>
+<body>
+<h1>🦁 どうぶつしょうぎ</h1>
+<div id="status">あなたの番です</div>
+
+<div class="hand" id="hand-cpu">
+  <span class="label">CPU の持ち駒</span>
+  <div class="pieces"></div>
+</div>
+
+<div id="board"></div>
+
+<div class="hand" id="hand-player">
+  <span class="label">あなたの持ち駒</span>
+  <div class="pieces"></div>
+</div>
+
+<button class="action" id="restart">最初から</button>
+
+<div id="rules">
+  <h2>ルール</h2>
+  <ul>
+    <li>3×4の盤で、ライオン🦁・キリン🦒・ゾウ🐘・ヒヨコ🐤を1つずつ使います。あなたが先手です。</li>
+    <li>動き: ライオン=全方向に1マス、キリン=上下左右に1マス、ゾウ=ななめに1マス、ヒヨコ=前に1マスのみ。</li>
+    <li>取った駒は自分の持ち駒になり、空いているマスに打てます。</li>
+    <li>ヒヨコが相手陣地のいちばん奥まで行くとニワトリ🐔に成ります（前・ななめ前・左右・真後の6方向に動けます）。取られたニワトリはヒヨコに戻ります。</li>
+    <li>相手のライオンを取ったら勝ち。また、自分のライオンが相手陣地のいちばん奥に入り（トライ）、相手が次の手で取れなければ勝ちです。</li>
+  </ul>
+</div>
+
+<script>
+'use strict';
+/* ================= ゲームロジック（DOM非依存） ================= */
+var ROWS = 4, COLS = 3, MAX_PLIES = 200;
+var EMOJI = { L: '🦁', G: '🦒', E: '🐘', C: '🐤', H: '🐔' };
+var NAME = { L: 'ライオン', G: 'キリン', E: 'ゾウ', C: 'ヒヨコ', H: 'ニワトリ' };
+/* プレイヤー（下段・前に進む=-1行）基準の移動方向 [dr, dc] */
+var DIRS = {
+  L: [[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]],
+  G: [[-1,0],[1,0],[0,-1],[0,1]],
+  E: [[-1,-1],[-1,1],[1,-1],[1,1]],
+  C: [[-1,0]],
+  H: [[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,0]]
+};
+var VALUE = { L: 0, G: 320, E: 300, C: 120, H: 520 };
+
+function farRank(side) { return side === 0 ? 0 : ROWS - 1; }
+
+function initialState() {
+  var board = [];
+  for (var r = 0; r < ROWS; r++) { board.push([null, null, null]); }
+  function put(r, c, t, o) { board[r][c] = { t: t, o: o }; }
+  /* CPU（上段）: プレイヤー側から見て左からキリン・ライオン・ゾウ */
+  put(0, 0, 'G', 1); put(0, 1, 'L', 1); put(0, 2, 'E', 1); put(1, 1, 'C', 1);
+  /* プレイヤー（下段）: 左からゾウ・ライオン・キリン */
+  put(3, 0, 'E', 0); put(3, 1, 'L', 0); put(3, 2, 'G', 0); put(2, 1, 'C', 0);
+  return { board: board, hands: [{}, {}], turn: 0, pendingTry: null, plies: 0 };
+}
+
+function cloneState(s) {
+  var board = s.board.map(function (row) {
+    return row.map(function (p) { return p ? { t: p.t, o: p.o } : null; });
+  });
+  return {
+    board: board,
+    hands: [Object.assign({}, s.hands[0]), Object.assign({}, s.hands[1])],
+    turn: s.turn,
+    pendingTry: s.pendingTry ? { side: s.pendingTry.side, r: s.pendingTry.r, c: s.pendingTry.c } : null,
+    plies: s.plies
+  };
+}
+
+function inBoard(r, c) { return r >= 0 && r < ROWS && c >= 0 && c < COLS; }
+
+/* side の駒が (r,c) を攻撃できるか（ライオン取り判定用。盤上の駒のみ） */
+function canCaptureAt(state, side, r, c) {
+  for (var i = 0; i < ROWS; i++) for (var j = 0; j < COLS; j++) {
+    var p = state.board[i][j];
+    if (!p || p.o !== side) continue;
+    var dirs = DIRS[p.t], flip = side === 0 ? 1 : -1;
+    for (var k = 0; k < dirs.length; k++) {
+      if (i + dirs[k][0] * flip === r && j + dirs[k][1] === c) return true;
+    }
+  }
+  return false;
+}
+
+function genMoves(state, side) {
+  var moves = [], flip = side === 0 ? 1 : -1, r, c, k;
+  for (r = 0; r < ROWS; r++) for (c = 0; c < COLS; c++) {
+    var p = state.board[r][c];
+    if (!p || p.o !== side) continue;
+    var dirs = DIRS[p.t];
+    for (k = 0; k < dirs.length; k++) {
+      var tr = r + dirs[k][0] * flip, tc = c + dirs[k][1];
+      if (!inBoard(tr, tc)) continue;
+      var q = state.board[tr][tc];
+      if (q && q.o === side) continue;
+      moves.push({ kind: 'move', fr: r, fc: c, tr: tr, tc: tc, piece: p.t, capture: q ? q.t : null });
+    }
+  }
+  var hand = state.hands[side];
+  Object.keys(hand).forEach(function (t) {
+    if (!hand[t]) return;
+    for (r = 0; r < ROWS; r++) for (c = 0; c < COLS; c++) {
+      if (!state.board[r][c]) moves.push({ kind: 'drop', piece: t, tr: r, tc: c, capture: null });
+    }
+  });
+  return moves;
+}
+
+/* move を適用し {state, result} を返す。result は null か {winner:0|1|'draw', reason} */
+function applyMove(state, move) {
+  var s = cloneState(state);
+  var mover = s.turn, opp = 1 - mover;
+  var capturedLion = false;
+
+  if (move.kind === 'move') {
+    var piece = s.board[move.fr][move.fc];
+    var target = s.board[move.tr][move.tc];
+    if (target) {
+      if (target.t === 'L') capturedLion = true;
+      else {
+        var got = target.t === 'H' ? 'C' : target.t; /* ニワトリはヒヨコに戻る */
+        s.hands[mover][got] = (s.hands[mover][got] || 0) + 1;
+      }
+    }
+    s.board[move.tr][move.tc] = piece;
+    s.board[move.fr][move.fc] = null;
+    if (piece.t === 'C' && move.tr === farRank(mover)) piece.t = 'H'; /* 成り */
+  } else { /* drop */
+    s.hands[mover][move.piece] -= 1;
+    var t = move.piece;
+    if (t === 'C' && move.tr === farRank(mover)) t = 'H'; /* 打って成り */
+    s.board[move.tr][move.tc] = { t: t, o: mover };
+  }
+  s.plies += 1;
+
+  if (capturedLion) return { state: s, result: { winner: mover, reason: 'capture' } };
+
+  /* 相手のトライが保留中: ライオンを取れなければトライ側の勝ち */
+  if (state.pendingTry) {
+    return { state: s, result: { winner: state.pendingTry.side, reason: 'try' } };
+  }
+
+  /* 自分のライオンがトライしたか */
+  if (move.kind === 'move') {
+    var lp = s.board[move.tr][move.tc];
+    if (lp && lp.t === 'L' && move.tr === farRank(mover)) {
+      if (!canCaptureAt(s, opp, move.tr, move.tc)) {
+        return { state: s, result: { winner: mover, reason: 'try' } };
+      }
+      s.pendingTry = { side: mover, r: move.tr, c: move.tc };
+    }
+  }
+
+  s.turn = opp;
+  if (s.plies >= MAX_PLIES) return { state: s, result: { winner: 'draw', reason: 'plies' } };
+  if (genMoves(s, opp).length === 0) return { state: s, result: { winner: mover, reason: 'nomoves' } };
+  return { state: s, result: null };
+}
+
+/* ================= CPU（ネガマックス＋αβ） ================= */
+var MATE = 1000000;
+
+function evaluate(state) { /* プレイヤー(0)視点のスコア */
+  var score = 0, r, c;
+  for (r = 0; r < ROWS; r++) for (c = 0; c < COLS; c++) {
+    var p = state.board[r][c];
+    if (!p) continue;
+    var v = VALUE[p.t];
+    if (p.t === 'C') v += (p.o === 0 ? (3 - r) : r) * 12;         /* ヒヨコの前進 */
+    if (p.t === 'H') v += 10;
+    if (p.t === 'L') v += (p.o === 0 ? (3 - r) : r) * 8;          /* トライへの接近 */
+    score += p.o === 0 ? v : -v;
+  }
+  [0, 1].forEach(function (side) {
+    Object.keys(state.hands[side]).forEach(function (t) {
+      var v = VALUE[t] * 1.15 * (state.hands[side][t] || 0);
+      score += side === 0 ? v : -v;
+    });
+  });
+  return score;
+}
+
+function orderMoves(state, moves) {
+  moves.forEach(function (m) {
+    var sc = 0;
+    if (m.capture) sc += m.capture === 'L' ? 100000 : VALUE[m.capture] + 1000;
+    if (m.kind === 'move' && m.piece === 'L' && m.tr === farRank(state.turn)) sc += 5000; /* トライ */
+    if (m.kind === 'move' && m.piece === 'C' && m.tr === farRank(state.turn)) sc += 800;  /* 成り */
+    m._ord = sc;
+  });
+  moves.sort(function (a, b) { return b._ord - a._ord; });
+}
+
+function search(state, depth, alpha, beta, ply) {
+  if (depth === 0) return (state.turn === 0 ? 1 : -1) * evaluate(state);
+  var moves = genMoves(state, state.turn);
+  if (moves.length === 0) return -(MATE - ply);
+  orderMoves(state, moves);
+  var best = -Infinity;
+  for (var i = 0; i < moves.length; i++) {
+    var res = applyMove(state, moves[i]);
+    var score;
+    if (res.result) {
+      if (res.result.winner === 'draw') score = 0;
+      else score = res.result.winner === state.turn ? (MATE - ply - 1) : -(MATE - ply - 1);
+    } else {
+      score = -search(res.state, depth - 1, -beta, -alpha, ply + 1);
+    }
+    if (score > best) best = score;
+    if (best > alpha) alpha = best;
+    if (alpha >= beta) break;
+  }
+  return best;
+}
+
+function chooseCpuMove(state, depth) {
+  var moves = genMoves(state, state.turn);
+  if (moves.length === 0) return null;
+  orderMoves(state, moves);
+  var bestScore = -Infinity, bestMoves = [];
+  var alpha = -Infinity;
+  for (var i = 0; i < moves.length; i++) {
+    var res = applyMove(state, moves[i]);
+    var score;
+    if (res.result) {
+      if (res.result.winner === 'draw') score = 0;
+      else score = res.result.winner === state.turn ? (MATE - 1) : -(MATE - 1);
+    } else {
+      score = -search(res.state, (depth || 4) - 1, -Infinity, -alpha, 1);
+    }
+    if (score > bestScore + 0.001) { bestScore = score; bestMoves = [moves[i]]; }
+    else if (Math.abs(score - bestScore) <= 0.001) bestMoves.push(moves[i]);
+    if (score > alpha) alpha = score;
+  }
+  return bestMoves[Math.floor(Math.random() * bestMoves.length)];
+}
+
+/* ================= UI ================= */
+if (typeof document !== 'undefined') {
+  var state = initialState();
+  var selected = null;      /* {type:'board', r, c} | {type:'hand', piece} */
+  var legalCache = [];
+  var gameOver = false;
+  var lastMove = null;
+  var boardEl = document.getElementById('board');
+  var statusEl = document.getElementById('status');
+
+  function movesForSelection() {
+    if (!selected || gameOver) return [];
+    var all = genMoves(state, 0);
+    return all.filter(function (m) {
+      if (selected.type === 'board') return m.kind === 'move' && m.fr === selected.r && m.fc === selected.c;
+      return m.kind === 'drop' && m.piece === selected.piece;
+    });
+  }
+
+  function render() {
+    /* 盤 */
+    boardEl.innerHTML = '';
+    var targets = {};
+    legalCache.forEach(function (m) { targets[m.tr + ',' + m.tc] = m; });
+    for (var r = 0; r < ROWS; r++) for (var c = 0; c < COLS; c++) {
+      (function (r, c) {
+        var cell = document.createElement('button');
+        cell.className = 'cell' + (r === 0 ? ' zone' : '');
+        if (selected && selected.type === 'board' && selected.r === r && selected.c === c) cell.className += ' sel';
+        if (targets[r + ',' + c]) cell.className += ' target';
+        if (lastMove && lastMove.tr === r && lastMove.tc === c) cell.className += ' lastmove';
+        var p = state.board[r][c];
+        if (p) {
+          var d = document.createElement('div');
+          d.className = 'piece' + (p.o === 1 ? ' opp' : '');
+          d.innerHTML = '<span class="inner"><span class="emoji">' + EMOJI[p.t] + '</span>' +
+                        '<span class="name">' + NAME[p.t] + '</span></span>';
+          cell.appendChild(d);
+        }
+        cell.addEventListener('click', function () { onCell(r, c); });
+        boardEl.appendChild(cell);
+      })(r, c);
+    }
+    /* 持ち駒 */
+    renderHand(1, document.querySelector('#hand-cpu .pieces'), false);
+    renderHand(0, document.querySelector('#hand-player .pieces'), true);
+  }
+
+  function renderHand(side, el, clickable) {
+    el.innerHTML = '';
+    var hand = state.hands[side], any = false;
+    Object.keys(hand).forEach(function (t) {
+      var n = hand[t];
+      if (!n) return;
+      any = true;
+      var b = document.createElement('button');
+      b.textContent = EMOJI[t] + (n > 1 ? '×' + n : '');
+      b.title = NAME[t];
+      if (selected && selected.type === 'hand' && selected.piece === t && side === 0) b.className = 'sel';
+      b.disabled = !clickable || gameOver || state.turn !== 0;
+      b.addEventListener('click', function () {
+        selected = { type: 'hand', piece: t };
+        legalCache = movesForSelection();
+        render();
+      });
+      el.appendChild(b);
+    });
+    if (!any) { var s = document.createElement('span'); s.className = 'none'; s.textContent = 'なし'; el.appendChild(s); }
+  }
+
+  function onCell(r, c) {
+    if (gameOver || state.turn !== 0) return;
+    var key = r + ',' + c;
+    var mv = null;
+    legalCache.forEach(function (m) { if (m.tr + ',' + m.tc === key) mv = m; });
+    if (selected && mv) { doMove(mv); return; }
+    var p = state.board[r][c];
+    if (p && p.o === 0) {
+      selected = { type: 'board', r: r, c: c };
+      legalCache = movesForSelection();
+    } else {
+      selected = null; legalCache = [];
+    }
+    render();
+  }
+
+  function doMove(mv) {
+    var res = applyMove(state, mv);
+    state = res.state;
+    lastMove = mv;
+    selected = null; legalCache = [];
+    if (res.result) { finish(res.result); render(); return; }
+    statusEl.textContent = 'CPUが考え中…';
+    render();
+    setTimeout(function () {
+      var cm = chooseCpuMove(state, 4);
+      if (!cm) { finish({ winner: 0, reason: 'nomoves' }); render(); return; }
+      var r2 = applyMove(state, cm);
+      state = r2.state;
+      lastMove = cm;
+      if (r2.result) { finish(r2.result); }
+      else statusEl.textContent = 'あなたの番です';
+      render();
+    }, 650);
+  }
+
+  function finish(result) {
+    gameOver = true;
+    if (result.winner === 'draw') statusEl.textContent = '200手で引き分けです';
+    else if (result.winner === 0) statusEl.textContent = '🎉 あなたの勝ち！（' + reasonText(result.reason) + '）';
+    else statusEl.textContent = 'CPUの勝ち…（' + reasonText(result.reason) + '）';
+  }
+
+  function reasonText(reason) {
+    if (reason === 'capture') return 'ライオンを取った';
+    if (reason === 'try') return 'トライ';
+    if (reason === 'nomoves') return '相手に合法手なし';
+    return '';
+  }
+
+  document.getElementById('restart').addEventListener('click', function () {
+    state = initialState(); selected = null; legalCache = []; gameOver = false; lastMove = null;
+    statusEl.textContent = 'あなたの番です';
+    render();
+  });
+
+  render();
+}
+</script>
+</body>
+</html>
