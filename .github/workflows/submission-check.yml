@@ -16,7 +16,7 @@ jobs:
     steps:
       - name: Gate on changed files
         id: gate
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             const pr = context.payload.pull_request;
@@ -65,7 +65,7 @@ jobs:
           echo "failed=$failed" >> "$GITHUB_OUTPUT"
       - name: Comment result on PR
         if: always()
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         env:
           GATE_OK: ${{ steps.gate.outputs.ok }}
           OTHERS: ${{ steps.gate.outputs.others }}
